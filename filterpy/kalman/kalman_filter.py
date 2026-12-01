@@ -410,6 +410,7 @@ class KalmanFilter(object):
         # purposes
         self.K = np.zeros((dim_x, dim_z)) # kalman gain
         self.y = zeros((dim_z, 1))
+        self._predicted_measurement = zeros(dim_z)
         self.S = np.zeros((dim_z, dim_z)) # system uncertainty
         self.SI = np.zeros((dim_z, dim_z)) # inverse system uncertainty
 
@@ -528,7 +529,9 @@ class KalmanFilter(object):
 
         # y = z - Hx
         # error (residual) between measurement and prediction
-        self.y = z - dot(H, self.x)
+        Hx = dot(H, self.x)
+        self.y = z - Hx
+        self._predicted_measurement = np.ravel(Hx)
 
         # common subexpression for speed
         PHT = dot(self.P, H.T)
@@ -650,7 +653,9 @@ class KalmanFilter(object):
 
         # y = z - Hx
         # error (residual) between measurement and prediction
-        self.y = z - dot(self.H, self.x)
+        Hx = dot(self.H, self.x)
+        self.y = z - Hx
+        self._predicted_measurement = np.ravel(Hx)
 
         # x = x + Ky
         # predict new x with residual scaled by the kalman gain
@@ -727,7 +732,9 @@ class KalmanFilter(object):
 
         # y = z - Hx
         # error (residual) between measurement and prediction
-        self.y = z - dot(H, self.x)
+        Hx = dot(H, self.x)
+        self.y = z - Hx
+        self._predicted_measurement = np.ravel(Hx)
 
         # common subexpression for speed
         PHT = dot(self.P, H.T)
@@ -1250,14 +1257,16 @@ class KalmanFilter(object):
         return self._alpha_sq**.5
 
     def log_likelihood_of(self, z):
-        """
-        log likelihood of the measurement `z`. This should only be called
-        after a call to update(). Calling after predict() will yield an
-        incorrect result."""
+        """Log likelihood of a candidate measurement under the last full update.
 
+        Call after a non-missing observation in update(), update_correlated(),
+        or update_steadystate(). The predicted measurement and innovation
+        covariance define the density. Missing observations and calls to
+        update_sequential() leave this distribution unchanged.
+        """
         if z is None:
             return log(sys.float_info.min)
-        return logpdf(z, dot(self.H, self.x), self.S)
+        return logpdf(z, self._predicted_measurement, self.S)
 
     @alpha.setter
     def alpha(self, value):
