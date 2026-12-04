@@ -14,6 +14,8 @@ This is licensed under an MIT license. See the readme.MD file
 for more information.
 """
 
+import pytest
+
 from filterpy.common import kinematic_kf, Saver, inv_diagonal, outer_product_sum
 
 import numpy as np
@@ -299,6 +301,132 @@ def test_save_properties():
     assert s.a[1] == f.a
     assert s.ll[1] == f.a
     assert f.a == 4
+
+
+def test_saver_without_time():
+    kf = kinematic_kf(1, 1, dt=0.1)
+    s = Saver(kf)
+    for i in range(3):
+        kf.predict()
+        kf.update([i])
+        s.save()
+
+    assert 't' not in s.keys
+    assert not hasattr(s, 't')
+
+
+def test_saver_explicit_time():
+    kf = kinematic_kf(1, 1, dt=0.1)
+    s = Saver(kf)
+    times = [0.0, 0.25, 0.3, 1.7]
+    for t in times:
+        kf.predict()
+        kf.update([t])
+        s.save(t)
+
+    assert s.t == times
+    assert s['t'] == times
+    assert len(s.t) == len(s.x) == len(s)
+
+    s.to_array()
+    assert isinstance(s.t, np.ndarray)
+    assert np.allclose(s.t, times)
+
+
+def test_saver_dt_time():
+    kf = kinematic_kf(1, 1, dt=0.1)
+    s = Saver(kf, dt=0.1)
+    for i in range(5):
+        kf.predict()
+        kf.update([i])
+        s.save()
+    s.to_array()
+    assert np.allclose(s.t, [0.1, 0.2, 0.3, 0.4, 0.5])
+    assert s.t.shape == (5,)
+    assert s.x.shape[0] == 5
+
+    # the initial state is saved at t0, later states dt apart
+    s = Saver(kf, save_current=True, dt=0.5, t0=2.0)
+    s.save()
+    s.save()
+    assert np.allclose(s.t, [2.0, 2.5, 3.0])
+    assert len(s.x) == 3
+
+
+def test_saver_dt_time_ukf():
+    # the UKF keeps its own _dt, which the Saver stores like any attribute
+    def fx(x, dt):
+        return np.array([x[0] + dt*x[1], x[1]])
+
+    def hx(x):
+        return x[:1]
+
+    dt = 0.25
+    points = MerweScaledSigmaPoints(2, .1, 2., -1)
+    kf = UnscentedKalmanFilter(dim_x=2, dim_z=1, dt=dt, fx=fx, hx=hx, points=points)
+    s = Saver(kf, dt=dt)
+    for i in range(4):
+        kf.predict()
+        kf.update([i * dt])
+        s.save()
+    s.to_array()
+    assert np.allclose(s.t, [0.25, 0.5, 0.75, 1.0])
+    assert np.allclose(s._dt, dt)
+
+
+def test_saver_explicit_time_resets_dt_clock():
+    kf = kinematic_kf(1, 1, dt=1.)
+    s = Saver(kf, dt=1.)
+    s.save()       # 1
+    s.save(10.)    # e.g. after a gap in the measurements
+    s.save()       # 11
+    assert np.allclose(s.t, [1., 10., 11.])
+
+
+def test_saver_time_must_be_consistent():
+    kf = kinematic_kf(1, 1, dt=0.1)
+
+    s = Saver(kf)
+    s.save()
+    with pytest.raises(ValueError):
+        s.save(1.)
+    assert len(s) == 1 and len(s.x) == 1
+
+    s = Saver(kf)
+    s.save(1.)
+    with pytest.raises(ValueError):
+        s.save()
+    assert len(s) == 1 and len(s.x) == 1 and len(s.t) == 1
+
+    # reading s['t'] before saving must not count as a recorded time
+    s = Saver(kf)
+    assert s['t'] == []
+    s.save()
+    s.save()
+    assert len(s) == 2
+
+
+def test_saver_time_name_clash():
+    class Foo(object):
+        def __init__(self):
+            self.x = 1.
+            self.t = 5.
+
+    f = Foo()
+    s = Saver(f)
+    with pytest.raises(ValueError):
+        s.save(1.)
+    assert len(s) == 0 and 'x' not in s.keys
+
+    # without a recorded time the attribute is saved as before
+    s = Saver(f)
+    s.save()
+    assert s.t == [5.]
+
+    s = Saver(f, ignore=['t'])
+    s.save(1.)
+    assert s.t == [1.]
+    assert s.x == [1.]
 
 
 def test_outer_product():
