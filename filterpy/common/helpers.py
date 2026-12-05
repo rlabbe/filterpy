@@ -24,7 +24,7 @@ import inspect
 import numpy as np
 
 
-class Saver(object):
+class Saver(object):  # pylint: disable=too-many-instance-attributes
     """
     Helper class to save the states of any filter object.
     Each time you call save() all of the attributes (state, covariances, etc)
@@ -48,6 +48,13 @@ class Saver(object):
 
     If you want to convert all saved lists into numpy arrays, call to_array().
 
+    Optionally the Saver records the time of each saved state in `t`, so
+    the data can be plotted or analyzed against time. Either pass the time
+    to save(), as in `save(t)`, or give the Saver a time step `dt`, in which
+    case each call to save() advances the time by `dt`. The two can be
+    mixed: an explicit time resets the clock, later calls to save() advance
+    from it. If neither is used, no time is recorded.
+
 
     Parameters
     ----------
@@ -70,6 +77,15 @@ class Saver(object):
     ignore: (str,) tuple of strings
         list of keys to ignore.
 
+    dt : float, optional, keyword-only
+        time step between two calls to save(). If provided, the time of
+        every saved state is recorded in `t`, starting at `t0`.
+
+    t0 : float, default=0., keyword-only
+        time of the filter's state when the Saver is created. Only used
+        with `dt`: the state saved by `save_current` is at time `t0`, and
+        each later call to save() is `dt` after the previous one.
+
     Examples
     --------
 
@@ -91,10 +107,41 @@ class Saver(object):
         s.to_array()
         plt.plot(s.x[:, 0], s.x[:, 2])
 
+    Record the time of each state, either with a fixed time step
+
+    .. code-block:: Python
+
+        saver = Saver(kf, dt=0.1)
+        for z in zs:
+            kf.predict()
+            kf.update(z)
+            saver.save() # times 0.1, 0.2, 0.3, ...
+
+        saver.to_array()
+        plt.plot(saver.t, saver.x[:, 0])
+
+    or with the time stamp of each measurement
+
+    .. code-block:: Python
+
+        saver = Saver(kf)
+        for t, z in zip(times, zs):
+            kf.predict()
+            kf.update(z)
+            saver.save(t)
+
     """
 
     def __init__(
-        self, kf, save_current=False, skip_private=False, skip_callable=False, ignore=()
+        self,
+        kf,
+        save_current=False,
+        skip_private=False,
+        skip_callable=False,
+        ignore=(),
+        *,
+        dt=None,
+        t0=0.0,
     ):
         """Construct the save object, optionally saving the current
         state of the filter"""
@@ -106,6 +153,10 @@ class Saver(object):
         self._skip_callable = skip_callable
         self._ignore = ignore
         self._len = 0
+        # not _dt/_t: save() copies the filter's attributes (e.g. the
+        # UKF's _dt) into self.__dict__
+        self._time_step = dt
+        self._last_time = t0
 
         # need to save all properties since it is possible that the property
         # is computed only on access. I use this trick a lot to minimize
@@ -116,12 +167,29 @@ class Saver(object):
         self.properties = [p for p in properties if p[0] not in ignore]
 
         if save_current:
-            self.save()
+            if dt is None:
+                self.save()
+            else:
+                self.save(t0)
 
-    def save(self):
-        """save the current state of the Kalman filter"""
+    def save(self, t=None):
+        """save the current state of the Kalman filter
+
+        Parameters
+        ----------
+
+        t : float, optional
+            time of the current state, stored in `t`. If not provided and
+            the Saver was created with `dt`, the time is that of the
+            previous save plus `dt`. Otherwise no time is recorded.
+
+            Either every call to save() records a time or none does, so
+            that `t` lines up with the other saved attributes; anything
+            else raises a ValueError.
+        """
 
         kf = self._kf
+        t = self._time_of_save(t)
 
         # force all attributes to be computed. this is only necessary
         # if the class uses properties that compute data only when
@@ -145,11 +213,43 @@ class Saver(object):
             if ig in v:
                 del v[ig]
 
+        if t is not None:
+            self._last_time = t
+            self._DL["t"].append(t)
+
         for key in list(v.keys()):
             self._DL[key].append(v[key])
 
         self.__dict__.update(self._DL)
         self._len += 1
+
+    def _time_of_save(self, t):
+        """time to record for the next save(), or None; raises ValueError
+        if it would not line up with the times saved so far"""
+
+        if t is None and self._time_step is not None:
+            t = self._last_time + self._time_step
+
+        # use get(): indexing the defaultdict would insert an empty 't' list
+        if self._len > 0 and (t is not None) != bool(self._DL.get("t")):
+            if t is None:
+                raise ValueError(
+                    "save() needs a time: earlier states were saved with "
+                    "one. Pass t, or create the Saver with dt."
+                )
+            raise ValueError(
+                "cannot record a time: earlier states were saved without one"
+            )
+
+        if t is not None and (
+            ("t" in self._kf.__dict__ and "t" not in self._ignore)
+            or any(prop[0] == "t" for prop in self.properties)
+        ):
+            raise ValueError(
+                "the filter has an attribute named 't', which clashes "
+                "with the recorded time; add 't' to `ignore`"
+            )
+        return t
 
     def __getitem__(self, key):
         return self._DL[key]
