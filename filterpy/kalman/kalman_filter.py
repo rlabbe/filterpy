@@ -919,6 +919,16 @@ class KalmanFilter(object):
             array of the covariances for each time step after the prediction.
             In other words `covariance[k,:,:]` is the covariance at step `k`.
 
+        Notes
+        -----
+        This method updates the filter in place. After a nonempty batch,
+        ``self.x`` and ``self.P`` hold the last updated estimate and covariance
+        when ``update_first=False``, or the last predicted estimate and
+        covariance when ``update_first=True``.
+
+        To compute a batch from explicit starting values, use the standalone
+        :func:`filterpy.kalman.batch_filter` function.
+
         Examples
         --------
 
