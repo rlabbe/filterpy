@@ -119,12 +119,14 @@ class HInfinityFilter(object):
         # common subexpression P*L
         PL = dot(P, L)
 
-        K = dot(F, PL).dot(HTVI)
+        # H-Infinity gain. F is applied to the corrected state by predict(),
+        # so it must not be included here as well.
+        K = dot(PL, HTVI)
+        self.K = K
 
         self.y = z - dot(H, x)
 
         # x = x + Ky
-        # predict new x with residual scaled by the H-Infinity gain
         self.x = self.x + dot(K, self.y)
         self.P = dot(F, PL).dot(F.T) + W
 
