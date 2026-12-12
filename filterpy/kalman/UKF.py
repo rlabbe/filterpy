@@ -380,7 +380,7 @@ class UnscentedKalmanFilter(object):
             Process noise. If provided, overrides self.Q for
             this function call.
 
-        fx : callable f(x, dt, **fx_args), optional
+        fx : callable ``fx(x, dt, **fx_args)``, optional
             State transition function. If not provided, the default
             function passed in during construction will be used.
 
@@ -390,8 +390,30 @@ class UnscentedKalmanFilter(object):
             work - you can use x_mean_fn and z_mean_fn to alter the behavior
             of the unscented transform.
 
-        **fx_args : keyword arguments
-            optional keyword arguments to be passed into f(x).
+        \*\*fx_args : keyword arguments
+            Passed to the state transition function for every sigma point as
+            ``fx(x, dt, **fx_args)``.
+
+        Notes
+        -----
+        To use a known control input, accept it as a keyword in ``fx`` and
+        pass its value to ``predict`` for the current time step.
+
+        Examples
+        --------
+        This one-state model uses a known heating rate to predict the
+        temperature after half a second.
+
+        >>> from filterpy.kalman import MerweScaledSigmaPoints, UnscentedKalmanFilter
+        >>> import numpy as np
+        >>> def fx(x, dt, heating_rate=0.0):
+        ...     return x + heating_rate * dt
+        >>> points = MerweScaledSigmaPoints(1, alpha=0.5, beta=2.0, kappa=0.0)
+        >>> ukf = UnscentedKalmanFilter(1, 1, dt=0.5, hx=lambda x: x,
+        ...                            fx=fx, points=points)
+        >>> ukf.x = np.array([20.0])
+        >>> ukf.predict(heating_rate=4.0)
+        >>> np.testing.assert_allclose(ukf.x, [22.0])
         """
 
         if dt is None:
