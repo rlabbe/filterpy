@@ -17,9 +17,10 @@ for more information.
 from __future__ import (absolute_import, division, print_function,
                         unicode_literals)
 
-from filterpy.common import Saver
+from filterpy.common import Saver, kinematic_state_transition
 from filterpy.gh import (GHFilter, GHKFilter, least_squares_parameters,
                          optimal_noise_smoothing, GHFilterOrder)
+import numpy as np
 from numpy import array
 from numpy.random import randn
 import matplotlib.pyplot as plt
@@ -153,6 +154,36 @@ def test_GHFilterOrder():
         assert abs(f1.x[0]-f2.x) < 1.e-18
 
 
+def _steady_state_covariance(K, dt):
+    """ Steady state covariance of the error of a constant-gain
+    polynomial filter, in units of the measurement variance. Returns the
+    posterior covariance P and the one step prediction covariance Pp."""
+    from scipy.linalg import solve_discrete_lyapunov
+
+    n = len(K)
+    F = kinematic_state_transition(n - 1, dt)
+    H = np.zeros((1, n))
+    H[0, 0] = 1.
+    K = np.asarray(K).reshape(n, 1)
+    A = (np.eye(n) - K.dot(H)).dot(F)
+    P = solve_discrete_lyapunov(A, K.dot(K.T))
+    return P, F.dot(P).dot(F.T)
+
+
+def test_VRF():
+    for g, h, k, dt in [(.5, .2, .02, .7), (.3, .05, .002, 1.),
+                        (.7, .4, .05, 2.)]:
+        f = GHFilter(x=0, dx=0, dt=dt, g=g, h=h)
+        P, Pp = _steady_state_covariance([g, h/dt], dt)
+        assert np.allclose(f.VRF(), np.diag(P))
+        assert np.isclose(f.VRF_prediction(), Pp[0, 0])
+
+        f = GHKFilter(x=0, dx=0, ddx=0, dt=dt, g=g, h=h, k=k)
+        P, Pp = _steady_state_covariance([g, h/dt, 2*k/dt**2], dt)
+        assert np.allclose(f.VRF(), np.diag(P))
+        assert np.isclose(f.VRF_prediction(), Pp[0, 0])
+
+
 if __name__ == "__main__":
     optimal_test()
 
@@ -161,5 +192,6 @@ if __name__ == "__main__":
     test_2d_array()
 
     test_GHFilterOrder()
+    test_VRF()
 
     print('all passed')
