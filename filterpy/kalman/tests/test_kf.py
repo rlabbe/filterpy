@@ -21,7 +21,7 @@ import numpy.random as random
 from numpy.random import randn
 import numpy as np
 import matplotlib.pyplot as plt
-from pytest import approx
+from pytest import approx, raises
 from filterpy.kalman import KalmanFilter, update, predict, batch_filter
 from filterpy.common import Q_discrete_white_noise, kinematic_kf, Saver
 from filterpy.stats import mahalanobis, logpdf
@@ -63,6 +63,27 @@ def const_vel_filter(dt, x0=0, x_ndim=1, P_diag=(1., 1.), R_std=1.,
     f.Q = Q_discrete_white_noise(2, dt, Q_var)
 
     return f
+
+
+def test_prediction_rejects_wrong_process_noise_shape():
+    kf = const_vel_filter(dt=1., x0=2.)
+    kf.x[1] = 1.
+    wrong_shape = np.array([[1., 2.]])
+    x, P = kf.x.copy(), kf.P.copy()
+    x_prior, P_prior = kf.x_prior.copy(), kf.P_prior.copy()
+
+    for predict_state in (kf.predict, kf.get_prediction):
+        with raises(ValueError, match=r"Q must have shape .* got .*1, 2"):
+            predict_state(Q=wrong_shape)
+
+        kf.Q = wrong_shape
+        with raises(ValueError, match=r"Q must have shape .* got .*1, 2"):
+            predict_state()
+
+    np.testing.assert_array_equal(kf.x, x)
+    np.testing.assert_array_equal(kf.P, P)
+    np.testing.assert_array_equal(kf.x_prior, x_prior)
+    np.testing.assert_array_equal(kf.P_prior, P_prior)
 
 
 def const_vel_filter_2d(dt, x_ndim=1, P_diag=(1., 1, 1, 1), R_std=1.,
