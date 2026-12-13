@@ -453,18 +453,15 @@ class KalmanFilter(object):
 
         Q : np.array(dim_x, dim_x), scalar, or None
             Optional process noise matrix; a value of None will cause the
-            filter to use `self.Q`.
+            filter to use `self.Q`. A nonscalar Q with a different shape
+            raises ValueError.
         """
 
         if B is None:
             B = self.B
         if F is None:
             F = self.F
-        if Q is None:
-            Q = self.Q
-        elif isscalar(Q):
-            Q = eye(self.dim_x) * Q
-
+        Q = self._get_process_noise(Q)
 
         # x = Fx + Bu
         if B is not None and u is not None:
@@ -478,6 +475,22 @@ class KalmanFilter(object):
         # save prior
         self.x_prior = self.x.copy()
         self.P_prior = self.P.copy()
+
+
+    def _get_process_noise(self, Q):
+        if Q is None:
+            Q = self.Q
+        elif isscalar(Q):
+            Q = eye(self.dim_x) * Q
+
+        q_shape = shape(Q)
+        if q_shape and q_shape != (self.dim_x, self.dim_x):
+            raise ValueError(
+                "Q must have shape ({0}, {0}), got {1}".format(
+                    self.dim_x, q_shape
+                )
+            )
+        return Q
 
 
     def update(self, z, R=None, H=None):
@@ -1094,7 +1107,8 @@ class KalmanFilter(object):
 
         Q : np.array(dim_x, dim_x), scalar, or None
             Optional process noise matrix; a value of None will cause the
-            filter to use `self.Q`.
+            filter to use `self.Q`. A nonscalar Q with a different shape
+            raises ValueError.
 
         Returns
         -------
@@ -1107,10 +1121,7 @@ class KalmanFilter(object):
             B = self.B
         if F is None:
             F = self.F
-        if Q is None:
-            Q = self.Q
-        elif isscalar(Q):
-            Q = eye(self.dim_x) * Q
+        Q = self._get_process_noise(Q)
 
         # x = Fx + Bu
         if B is not None and u is not None:
