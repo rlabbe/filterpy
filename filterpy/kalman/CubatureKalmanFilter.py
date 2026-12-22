@@ -412,13 +412,17 @@ class CubatureKalmanFilter(object):
             Filtered state covariances of shape ``(n, dim_x, dim_x)``.
 
         Qs : list-like collection of numpy.array, optional
-            Process noise covariance at each time step. If not provided,
-            ``self.Q`` is used for every step.
+            Process noise used to predict each filtered state in ``Xs``.
+            ``Qs[k]`` belongs to the prediction into ``Xs[k]``, so smoothing
+            state k uses ``Qs[k+1]``. If not provided, ``self.Q`` is used for
+            every step.
 
         dts : float or array-like of float, optional
             Time step for each prediction. If a scalar is provided, the same
             step is used for all smoothing recursions. If omitted,
-            ``self._dt`` is used.
+            ``self._dt`` is used. For an array of length ``len(Xs)``,
+            ``dts[k]`` is the interval used to predict ``Xs[k]``; smoothing
+            state k uses ``dts[k+1]``.
 
         fx_args : tuple, optional, default (,)
             Optional arguments passed into ``fx()`` after the state variable
@@ -484,9 +488,9 @@ class CubatureKalmanFilter(object):
         for k in range(n - 2, -1, -1):
             sigmas = spherical_radial_sigmas(xs[k], ps[k])
             for i in range(self._num_sigmas):
-                sigmas_f[i] = self.fx(sigmas[i], dts[k], *fx_args)
+                sigmas_f[i] = self.fx(sigmas[i], dts[k+1], *fx_args)
 
-            xb, Pb = ckf_transform(sigmas_f, Qs[k])
+            xb, Pb = ckf_transform(sigmas_f, Qs[k+1])
             xb = xb[:, 0]
 
             Pxb = np.zeros((dim_x, dim_x))
