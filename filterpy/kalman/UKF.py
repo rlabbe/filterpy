@@ -655,14 +655,16 @@ class UnscentedKalmanFilter(object):
             array of the covariances of the output of a kalman filter.
 
         Qs: list-like collection of numpy.array, optional
-            Process noise of the Kalman filter at each time step. Optional,
-            if not provided the filter's self.Q will be used
+            Process noise used to predict each filtered state in Xs. Qs[k]
+            belongs to the prediction into Xs[k], so smoothing state k uses
+            Qs[k+1]. If not provided the filter's self.Q will be used.
 
-        dt : optional, float or array-like of float
+        dts : optional, float or array-like of float
             If provided, specifies the time step of each step of the filter.
             If float, then the same time step is used for all steps. If
-            an array, then each element k contains the time  at step k.
-            Units are seconds.
+            an array, dts[k] is the interval used to predict Xs[k], matching
+            batch_filter. Smoothing state k therefore uses dts[k+1].
+            Units are seconds; array length must match len(Xs).
 
         UT : function(sigmas, Wm, Wc, noise_cov), optional
             Optional function to compute the unscented transform for the sigma
@@ -722,10 +724,10 @@ class UnscentedKalmanFilter(object):
             # create sigma points from state estimate, pass through state func
             sigmas = self.points_fn.sigma_points(xs[k], ps[k])
             for i in range(num_sigmas):
-                sigmas_f[i] = self.fx(sigmas[i], dts[k])
+                sigmas_f[i] = self.fx(sigmas[i], dts[k+1])
 
             xb, Pb = UT(
-                sigmas_f, self.Wm, self.Wc, Qs[k],
+                sigmas_f, self.Wm, self.Wc, Qs[k+1],
                 self.x_mean, self.residual_x)
 
             # compute cross variance
