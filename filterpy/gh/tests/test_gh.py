@@ -138,6 +138,40 @@ def optimal_test():
     plt.plot(zs)
 
 
+def test_ghk_batch_filter_matches_update():
+    """batch_filter must apply the acceleration state and the k gain,
+    exactly as calling update() in a loop does."""
+
+    cases = [
+        # x, dx, ddx, dt, g, h, k, data
+        (0, 0, 0, 1, .5, .2, .02, [1, 2, 4, 8, 16]),
+        (1, .5, 2, .5, .5, .2, .02, [1, 2, 4, 8]),
+        (0, 0, 2, 1, .5, .2, 0, [1, 2, 4]),
+        (-4, 1, -.3, 2, .8, .1, .005, [3, 1, 4, 1, 5]),
+    ]
+
+    for x, dx, ddx, dt, g, h, k, data in cases:
+        batch = GHKFilter(x, dx, ddx, dt, g, h, k)
+        results, predictions = batch.batch_filter(
+            data, save_predictions=True)
+
+        # batch_filter must not alter the filter state
+        assert (batch.x, batch.dx, batch.ddx) == (x, dx, ddx)
+        assert results.shape == (len(data) + 1, 2)
+        assert (results[0] == [x, dx]).all()
+
+        loop = GHKFilter(x, dx, ddx, dt, g, h, k)
+        for i, z in enumerate(data):
+            loop.update(z)
+            assert abs(predictions[i] - loop.x_prediction) < 1.e-12
+            assert abs(results[i+1, 0] - loop.x) < 1.e-12
+            assert abs(results[i+1, 1] - loop.dx) < 1.e-12
+
+    # empty data returns just the initial state
+    f = GHKFilter(1, 2, 3, 1, .5, .2, .02)
+    assert (f.batch_filter([]) == [[1, 2]]).all()
+
+
 def test_GHFilterOrder():
     def fx(x):
         return 2*x+1
