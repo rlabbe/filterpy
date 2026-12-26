@@ -682,14 +682,14 @@ class GHKFilter(object):
 
     def batch_filter(self, data, save_predictions=False):
         """
-        Performs g-h filter with a fixed g and h.
+        Performs g-h-k filter with fixed g, h and k.
 
-        Uses self.x and self.dx to initialize the filter, but DOES NOT
-        alter self.x and self.dx during execution, allowing you to use this
-        class multiple times without reseting self.x and self.dx. I'm not sure
-        how often you would need to do that, but the capability is there.
-        More exactly, none of the class member variables are modified
-        by this function.
+        Uses self.x, self.dx and self.ddx to initialize the filter, but
+        DOES NOT alter them during execution, allowing you to use this
+        class multiple times without reseting self.x, self.dx and
+        self.ddx. I'm not sure how often you would need to do that, but
+        the capability is there. More exactly, none of the class member
+        variables are modified by this function.
 
         Parameters
         ----------
@@ -716,6 +716,7 @@ class GHKFilter(object):
 
         x = self.x
         dx = self.dx
+        ddx = self.ddx
         n = len(data)
 
         results = np.zeros((n+1, 2))
@@ -725,17 +726,22 @@ class GHKFilter(object):
         if save_predictions:
             predictions = np.zeros(n)
 
-        # optimization to avoid n computations of h / dt
-        h_dt = self.h / self.dt
+        dt = self.dt
+        dt_sqr = dt**2
+        # optimization to avoid n computations of h / dt and 2k / dt**2
+        h_dt = self.h / dt
+        k_dt_sqr = 2 * self.k / dt_sqr
 
         for i, z in enumerate(data):
-            #prediction step
-            x_est = x + (dx*self.dt)
+            # prediction step, as in update()
+            dx_est = dx + ddx * dt
+            x_est = x + dx * dt + .5 * ddx * dt_sqr
 
             # update step
             residual = z - x_est
-            dx = dx    + h_dt   * residual # i.e. dx = dx + h * residual / dt
-            x  = x_est + self.g * residual
+            ddx = ddx + k_dt_sqr * residual
+            dx = dx_est + h_dt * residual
+            x = x_est + self.g * residual
 
             results[i+1, 0] = x
             results[i+1, 1] = dx
