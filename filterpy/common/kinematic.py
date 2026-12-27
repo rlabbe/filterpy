@@ -140,7 +140,8 @@ def kinematic_kf(dim, order, dt=1., dim_z=1, order_by_dim=True, kf=None):
 
     kf : kalman filter like object, optional, default None
         Provide your own pre-created filter. This lets you use classes other
-        than KalmanFilter.
+        than KalmanFilter. The transition and measurement matrices are
+        set for the requested state order and measurement dimensions.
     """
 
     from filterpy.kalman import KalmanFilter
@@ -173,6 +174,7 @@ def kinematic_kf(dim, order, dt=1., dim_z=1, order_by_dim=True, kf=None):
             ix, iy = (i // dim_x) * dim, (i % dim_x) * dim
             kf.F[ix:ix+dim, iy:iy+dim] = f
 
+    kf.H[:, :] = 0.0
     if order_by_dim:
         if dim_z == 1:
             for j in range(dim):
