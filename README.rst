@@ -7,6 +7,26 @@ FilterPy - Kalman filters and other optimal and non-optimal estimation filters i
 .. image:: https://readthedocs.org/projects/pip/badge/?version=latest&style=flat
         :target: https://filterpy.readthedocs.io/en/latest/        
      
+**NOTE**: Pull requests are disabled for everyone but collaborators.
+
+I'm getting a lot of clearly AI generated, low effort submissions with
+tiny edits. I've received malicious pushes - trying to redirect you to
+their website, some malicious scripts. 
+
+I gave a few years of my life to this project, which is the book, not this library,
+and while I'm glad people find use for it, I'm not in the business of
+SW support. 10 years later and I'm getting a massive influx of pull requests,
+work i could trivially do - we all have LLMs. 
+
+This is a massive problem in the OS community - people drowning developers
+with inconsequential changes, presumably to get credit for 'contributing'. 
+But you force massive workloads on people for your own benefit. I have
+to read every line, looking for bugs, for malicious intent. To no 
+real benefit. 
+
+If there is a real bug, write an issue. Maybe it'll get fixed. But this is
+a 10 year old repo, I can't spend my life giving free support. 
+
 
 **NOTE**: Imminent drop of support of Python 2.7, 3.4. See section below for details.
 
