@@ -153,7 +153,7 @@ def test_saver_kf_none_update():
 
     for i in range(5):
         kf.predict()
-        if i == 2:
+        if i in (0, 2):
             kf.update(None)
         else:
             kf.update([i])

@@ -442,6 +442,17 @@ def test_update_log_likelihood_uses_prior():
     assert ll == approx(logpdf(z, H @ x_prior, S))
 
 
+def test_log_likelihood_of_uses_predicted_measurement():
+    kf = KalmanFilter(dim_x=1, dim_z=1)
+    kf.x[:] = 3.
+    kf.H[:] = 1.
+    kf.update([[11.]], H=np.array([[2.]]))
+
+    # Hx = 6 and HPH' + R = 5 for this update.
+    assert kf.log_likelihood_of(11.) == approx(kf.log_likelihood)
+    assert kf.log_likelihood_of(7.) == approx(logpdf(7., 6., 5.))
+
+
 def test_steadystate():
 
     dim = 7
